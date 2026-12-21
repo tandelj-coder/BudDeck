@@ -1,0 +1,74 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: mac
+      - run: zsh package.sh dmg
+        working-directory: mac
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: mac/dist/BudDeck-Mac.dmg, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - run: dotnet test windows/Tests
+      - run: dotnet publish windows/App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+      - name: Draw the window, which also proves the app starts
+        shell: pwsh
+        run: |
+          Start-Process out/BudDeck.exe -ArgumentList '--pictures','pictures' -Wait
+          if (!(Test-Path pictures/windows-jbl.png)) { exit 1 }
+          Copy-Item out/BudDeck.exe BudDeck-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: BudDeck-Windows.exe, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: pictures, path: pictures }
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      KEY: ${{ secrets.ANDROID_KEY }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - if: env.KEY != ''
+        run: echo "$KEY" | base64 -d > android/app/buddeck.p12
+      - run: ./gradlew testReleaseUnitTest assembleRelease
+        working-directory: android
+      - run: cp android/app/build/outputs/apk/release/app-release.apk BudDeck-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: BudDeck-Android.apk, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files }
+      - run: gh release create "$GITHUB_REF_NAME" --title "BudDeck ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md files/mac/BudDeck-Mac.dmg files/windows/BudDeck-Windows.exe files/android/BudDeck-Android.apk
+        env:
+          GH_TOKEN: ${{ github.token }}

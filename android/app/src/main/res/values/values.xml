@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BudDeck</string>
+    <string name="latency">Low latency</string>
+    <string name="eq_tile">Next EQ</string>
+    <string name="widget_about">Battery, low latency and EQ for your headphones</string>
+    <color name="bg">#0C1B20</color>
+    <color name="card">#142A31</color>
+    <color name="raised">#21404A</color>
+    <color name="text">#EAF3F2</color>
+    <color name="muted">#9DB6B9</color>
+    <color name="accent">#FFC94A</color>
+    <color name="on_accent">#241A00</color>
+    <color name="warn">#FF8A75</color>
+    <style name="Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorBackgroundFloating">@color/card</item>
+        <item name="android:textColorPrimary">@color/text</item>
+    </style>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
+    </style>
+</resources>

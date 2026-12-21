@@ -1,0 +1,11 @@
+.gradle/
+build/
+.build/
+dist/
+bin/
+obj/
+local.properties
+.idea/
+.vs/
+*.p12
+.DS_Store
