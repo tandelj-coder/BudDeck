@@ -6,6 +6,10 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, for example 1.6. Leave empty to only build."
+        required: false
 
 permissions:
   contents: read
@@ -60,7 +64,7 @@ jobs:
         with: { name: android, path: BudDeck-Android.apk, if-no-files-found: error }
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
     needs: [mac, windows, android]
     runs-on: ubuntu-latest
     permissions:
@@ -69,6 +73,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: files }
-      - run: gh release create "$GITHUB_REF_NAME" --title "BudDeck ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md files/mac/BudDeck-Mac.dmg files/windows/BudDeck-Windows.exe files/android/BudDeck-Android.apk
+      - run: |
+          TAG="${VERSION:+v$VERSION}"; TAG="${TAG:-$GITHUB_REF_NAME}"
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "BudDeck ${TAG#v}" --notes-file docs/release-notes.md files/mac/BudDeck-Mac.dmg files/windows/BudDeck-Windows.exe files/android/BudDeck-Android.apk
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
