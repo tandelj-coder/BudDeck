@@ -9,4 +9,5 @@ The [install steps](https://github.com/tandelj-coder/BudDeck#install) show how t
 **In this version**
 
 - First public release, and the first version for Windows
+- Android connects to the JBL Tune 770NC on more phones, and the log shows why if it cannot
 - The app now says so when an EQ per app rule is overriding your changes

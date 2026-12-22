@@ -109,6 +109,7 @@ object Access {
         if (Build.VERSION.SDK_INT >= 29) unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, uid, pkg)
         else checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, uid, pkg)
 
+    @Suppress("DEPRECATION") fun adapter0(): BluetoothAdapter? = BluetoothAdapter.getDefaultAdapter()
     fun adapter(c: Context): BluetoothAdapter? = c.getSystemService(BluetoothManager::class.java)?.adapter
 
     @SuppressLint("MissingPermission")

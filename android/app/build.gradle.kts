@@ -3,7 +3,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "dev.jigar.buddeck"
     compileSdk = 34
-    defaultConfig { applicationId = "dev.jigar.buddeck"; minSdk = 28; targetSdk = 34; versionCode = 9; versionName = "1.6" }
+    defaultConfig { applicationId = "dev.jigar.buddeck"; minSdk = 28; targetSdk = 34; versionCode = 10; versionName = "1.6.1" }
     // The release key is not in the repository. Without it, builds are signed with the usual debug key,
     // which installs fine but cannot update an app that came from the Releases page.
     val keyFile = file("buddeck.p12")

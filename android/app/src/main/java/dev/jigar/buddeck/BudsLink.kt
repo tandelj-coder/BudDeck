@@ -37,7 +37,10 @@ class BudsLink(private val device: BluetoothDevice, private val model: Model) {
         while (!closed) {
             Hub.set(BudsState(Phase.CONNECTING, device.name, model = model))
             val reason = try { talk { wait = 2_000L } } catch (e: Exception) {
-                if (e is Session.Failed) e.message else "Could not open the control channel. Close the ${if (model == Model.JBL) "JBL Headphones" else "Xiaomi Earbuds"} app and try again."
+                if (e is Session.Failed) e.message else {
+                    Hub.log("link failed: ${e.message}")
+                    "Could not open the control channel. Something else may be holding it: quit BudDeck on your Mac or PC, and force stop the ${if (model == Model.JBL) "JBL Headphones" else "Xiaomi Earbuds"} app."
+                }
             } finally { drop(); session = null }
             if (closed) break
             Hub.log("link: $reason")
@@ -76,17 +79,36 @@ class BudsLink(private val device: BluetoothDevice, private val model: Model) {
         return "Closed"
     }
 
+    /** Three ways in, as a JBL app that works on Samsung phones does: some phones are slow to look up the service. */
     private fun open(): BluetoothSocket {
-        var last: IOException? = null
+        try { Access.adapter0()?.let { if (it.isDiscovering) it.cancelDiscovery() } } catch (_: SecurityException) {}
         val service = if (model == Model.JBL) JBL else BUDS
-        for (secure in listOf(true, false)) {
+        val channel = if (model == Model.JBL) 21 else 6 // seen on real ones
+        val ways = listOf<Pair<String, () -> BluetoothSocket>>(
+            "insecure" to { device.createInsecureRfcommSocketToServiceRecord(service) },
+            "secure" to { device.createRfcommSocketToServiceRecord(service) },
+            "channel $channel" to { BluetoothDevice::class.java.getMethod("createInsecureRfcommSocket", Int::class.javaPrimitiveType).invoke(device, channel) as BluetoothSocket },
+        )
+        val why = ArrayList<String>()
+        for ((name, make) in ways) {
             if (closed) break
-            val s = if (secure) device.createRfcommSocketToServiceRecord(service) else device.createInsecureRfcommSocketToServiceRecord(service)
-            socket = s
-            try { s.connect(); return s } catch (e: IOException) { last = e; try { s.close() } catch (_: IOException) {} }
+            var s: BluetoothSocket? = null
+            try {
+                s = make(); socket = s
+                s.connect()
+                Hub.log("link: connected ($name)")
+                return s
+            } catch (e: Exception) {
+                val cause = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+                if (cause is SecurityException) throw cause
+                why += "$name: ${cause.message ?: cause.javaClass.simpleName}"
+                try { s?.close() } catch (_: IOException) {}
+                try { Thread.sleep(150) } catch (_: InterruptedException) { break }
+            }
         }
-        throw last ?: IOException("closed")
+        throw IOException(why.joinToString("; "))
     }
+
 
     private companion object {
         val BUDS: UUID = UUID.fromString("0000fd2d-0000-1000-8000-00805f9b34fb")
