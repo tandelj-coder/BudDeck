@@ -19,5 +19,6 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // the real JSON reader; plain unit tests only get Android stubs
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
