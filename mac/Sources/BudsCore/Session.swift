@@ -49,6 +49,9 @@ public struct BudsState: Equatable {
     public var message: String?
     public var noise: Noise?
     public var extras: [Extra: Int] = [:]
+    /// Nothing and CMF: which model, and its settings by name.
+    public var nothing: NothingModel?
+    public var values: [String: Int] = [:]
     public init(phase: Phase = .off, message: String? = nil) { self.phase = phase; self.message = message }
 }
 

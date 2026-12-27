@@ -39,7 +39,9 @@ class BudsService : Service() {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) { profiles[profile] = proxy; recheck() }
         override fun onServiceDisconnected(profile: Int) { profiles.remove(profile) }
     }
-    private val bluetooth = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = recheck() }
+    private val bluetooth = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { if (i.action == BATTERY_CHANGED) battery(i) else recheck() }
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -56,6 +58,7 @@ class BudsService : Service() {
         val f = IntentFilter(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
         f.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
         f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        f.addAction(BATTERY_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetooth, f, RECEIVER_EXPORTED) else registerReceiver(bluetooth, f)
         Access.adapter(this)?.let { a -> listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET).forEach { a.getProfileProxy(this, proxies, it) } }
         instance = this
@@ -106,7 +109,7 @@ class BudsService : Service() {
                 linked = device.address
                 val model = Model.of(device.name)
                 if (model != Model.OTHER) link = BudsLink(device, model)
-                else Hub.set(BudsState(name = device.name, model = model, message = "Custom EQ, calls and automations work with these"))
+                else Hub.set(BudsState(name = device.name, model = model, left = level(device), message = COMMON))
             }
         } else { Hub.set(BudsState(name = Hub.state.name, model = Hub.state.model)); Hub.main.postDelayed(quit, 60_000) }
     }
@@ -121,9 +124,22 @@ class BudsService : Service() {
         }, 2_000)
     }
 
+    /** Any headphones: the battery level most of them tell the phone over the standard hands-free link. */
+    @SuppressLint("MissingPermission")
+    private fun level(d: BluetoothDevice): Battery? = try {
+        (BluetoothDevice::class.java.getMethod("getBatteryLevel").invoke(d) as Int).takeIf { it in 0..100 }?.let { Battery(it, false) }
+    } catch (_: Exception) { null }
+
+    private fun battery(i: Intent) {
+        val d = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        val v = i.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
+        if (d?.address == linked && Hub.state.model == Model.OTHER && v in 0..100) { Hub.set(Hub.state.copy(left = Battery(v, false))); checkBattery() }
+    }
+
     private fun checkBattery() {
         val s = Hub.state
-        val low = (if (s.model == Model.JBL) listOf("Headphones" to s.left) else listOf("Left" to s.left, "Right" to s.right)).filter { (_, b) -> b != null && !b.charging && b.percent <= 20 }
+        val low = (if (BudsService.single(s)) listOf("Headphones" to s.left) else listOf("Left" to s.left, "Right" to s.right)).filter { (_, b) -> b != null && !b.charging && b.percent <= 20 }
         if (low.isEmpty()) { if (s.left != null || s.right != null) warned = false; return }
         if (warned || !prefs.bool("batteryAlert", true)) return
         warned = true
@@ -204,7 +220,10 @@ class BudsService : Service() {
             val bands = Sound.effective(p).first
             return p.presets().entries.firstOrNull { it.value.contentEquals(bands) }?.key ?: "Custom"
         }
-        fun batteryLine(s: BudsState) = if (s.model == Model.JBL) "Battery ${s.left?.percent}%" else listOf("L" to s.left, "R" to s.right, "Case" to s.case)
+        const val BATTERY_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+        const val COMMON = "Custom EQ, EQ per app, calls, game mode and shortcuts work with these"
+        fun single(s: BudsState) = s.model == Model.JBL || s.model == Model.OTHER || s.nothing?.single == true
+        fun batteryLine(s: BudsState) = if (single(s)) "Battery ${s.left?.percent}%" else listOf("L" to s.left, "R" to s.right, "Case" to s.case)
             .filter { it.second != null }.joinToString("   ") { "${it.first} ${it.second!!.percent}%" }.ifEmpty { "Connected" }
     }
 }

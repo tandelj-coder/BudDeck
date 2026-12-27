@@ -115,7 +115,7 @@ class BatteryView(c: Context, private val k: Kit) : View(c) {
         }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val clip = Path()
-    private fun parts() = if (state.model == Model.JBL) listOf("Battery" to state.left) else listOf("Left" to state.left, "Case" to state.case, "Right" to state.right)
+    private fun parts() = if (state.model == Model.JBL || state.model == Model.OTHER || state.nothing?.single == true) listOf("Battery" to state.left) else listOf("Left" to state.left, "Case" to state.case, "Right" to state.right)
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), k.dp(148))
 
     override fun onDraw(cv: Canvas) {

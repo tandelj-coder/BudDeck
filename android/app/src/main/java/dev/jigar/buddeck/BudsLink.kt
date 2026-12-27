@@ -39,7 +39,7 @@ class BudsLink(private val device: BluetoothDevice, private val model: Model) {
             val reason = try { talk { wait = 2_000L } } catch (e: Exception) {
                 if (e is Session.Failed) e.message else {
                     Hub.log("link failed: ${e.message}")
-                    "Could not open the control channel. Something else may be holding it: quit BudDeck on your Mac or PC, and force stop the ${if (model == Model.JBL) "JBL Headphones" else "Xiaomi Earbuds"} app."
+                    "Could not open the control channel. Something else may be holding it: quit BudDeck on your Mac or PC, and force stop the ${when (model) { Model.JBL -> "JBL Headphones"; Model.NOTHING -> "Nothing X"; else -> "Xiaomi Earbuds" }} app."
                 }
             } finally { drop(); session = null }
             if (closed) break
@@ -59,8 +59,11 @@ class BudsLink(private val device: BluetoothDevice, private val model: Model) {
             if (st.phase == Phase.READY) onReady()
             if (!closed) Hub.set(st.copy(name = device.name))
         }
-        val s: Remote = if (model == Model.JBL) JblSession(write, SystemClock::elapsedRealtime, show, Hub::log)
-            else Session(write, SystemClock::elapsedRealtime, show, Hub::log)
+        val s: Remote = when (model) {
+            Model.JBL -> JblSession(write, SystemClock::elapsedRealtime, show, Hub::log)
+            Model.NOTHING -> NothingSession(write, SystemClock::elapsedRealtime, show, Hub::log, device.name)
+            else -> Session(write, SystemClock::elapsedRealtime, show, Hub::log)
+        }
         session = s
         // The socket read blocks, so a helper thread fills a queue and this one also gets to run timeouts.
         val chunks = LinkedBlockingQueue<ByteArray>()
@@ -82,12 +85,12 @@ class BudsLink(private val device: BluetoothDevice, private val model: Model) {
     /** Three ways in, as a JBL app that works on Samsung phones does: some phones are slow to look up the service. */
     private fun open(): BluetoothSocket {
         try { Access.adapter0()?.let { if (it.isDiscovering) it.cancelDiscovery() } } catch (_: SecurityException) {}
-        val service = if (model == Model.JBL) JBL else BUDS
-        val channel = if (model == Model.JBL) 21 else 6 // seen on real ones
-        val ways = listOf<Pair<String, () -> BluetoothSocket>>(
+        val service = when (model) { Model.JBL -> JBL; Model.NOTHING -> NOTHING; else -> BUDS }
+        val channel = when (model) { Model.JBL -> 21; Model.BUDS -> 6; else -> null } // seen on real ones
+        val ways = listOfNotNull<Pair<String, () -> BluetoothSocket>>(
             "insecure" to { device.createInsecureRfcommSocketToServiceRecord(service) },
             "secure" to { device.createRfcommSocketToServiceRecord(service) },
-            "channel $channel" to { BluetoothDevice::class.java.getMethod("createInsecureRfcommSocket", Int::class.javaPrimitiveType).invoke(device, channel) as BluetoothSocket },
+            channel?.let { c -> "channel $c" to { BluetoothDevice::class.java.getMethod("createInsecureRfcommSocket", Int::class.javaPrimitiveType).invoke(device, c) as BluetoothSocket } },
         )
         val why = ArrayList<String>()
         for ((name, make) in ways) {
@@ -113,5 +116,6 @@ class BudsLink(private val device: BluetoothDevice, private val model: Model) {
     private companion object {
         val BUDS: UUID = UUID.fromString("0000fd2d-0000-1000-8000-00805f9b34fb")
         val JBL: UUID = UUID.fromString("00000000-0000-0000-0099-aabbccddeeff")
+        val NOTHING: UUID = UUID.fromString("aeac4a03-dff5-498f-843a-34487cf133eb")
     }
 }

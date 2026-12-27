@@ -22,6 +22,7 @@ public class Controller
 {
     static readonly Guid BudsService = new("0000fd2d-0000-1000-8000-00805f9b34fb");
     static readonly Guid JblService = new("00000000-0000-0000-0099-aabbccddeeff");
+    static readonly Guid NothingService = new("aeac4a03-dff5-498f-843a-34487cf133eb");
 
     public BudsState State { get; private set; } = new();
     public string? Name { get; private set; }
@@ -94,7 +95,7 @@ public class Controller
         var s = new StreamSocket();
         try
         {
-            var id = RfcommServiceId.FromUuid(Model == Model.Jbl ? JblService : BudsService);
+            var id = RfcommServiceId.FromUuid(Model switch { Model.Jbl => JblService, Model.Nothing => NothingService, _ => BudsService });
             var found = await device.GetRfcommServicesForIdAsync(id, BluetoothCacheMode.Uncached);
             if (found.Services.Count == 0) throw new InvalidOperationException("no control service");
             var service = found.Services[0];
@@ -103,12 +104,17 @@ public class Controller
         catch (Exception)
         {
             s.Dispose();
-            Lost($"Could not open the control channel. Close the {(Model == Model.Jbl ? "JBL Headphones" : "Xiaomi Earbuds")} app and BudDeck on your other devices.");
+            Lost($"Could not open the control channel. Close the {Model switch { Model.Jbl => "JBL Headphones", Model.Nothing => "Nothing X", _ => "Xiaomi Earbuds" }} app and BudDeck on your other devices.");
             return;
         }
         socket = s;
         Action<byte[]> send = b => _ = Write(s, b);
-        Remote r = Model == Model.Jbl ? new JblSession(send, () => Now) : new BudsSession(send, () => Now);
+        Remote r = Model switch
+        {
+            Model.Jbl => new JblSession(send, () => Now),
+            Model.Nothing => new NothingSession(send, () => Now, Name),
+            _ => new BudsSession(send, () => Now),
+        };
         session = r;
         r.Changed += st => { if (session != r) return; if (st.Phase == Phase.Ready) retryDelay = 2; Set(st); };
         r.Failed += why => { if (session == r) Lost(why); };

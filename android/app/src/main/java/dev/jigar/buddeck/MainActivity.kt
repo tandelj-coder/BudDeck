@@ -108,6 +108,8 @@ class MainActivity : Activity() {
         p.add(battery, 16)
         val retry = k.button("Reconnect", true) { BudsService.start(this, BudsService.RECONNECT) }
         p.add(retry)
+        val built = Hub.state.nothing
+        built?.let { nothingHome(p, it) }
 
         val (latency, setLatency) = k.switch("Low latency", "Less audio delay in games and videos", false) { on -> send { setLowLatency(on) } }
         val latencyCard = k.card(null) { add(latency, 0) }
@@ -137,12 +139,68 @@ class MainActivity : Activity() {
             battery.state = s
             retry.visibility = if (s.phase == Phase.OFF && s.name != null && s.model != Model.OTHER) View.VISIBLE else View.GONE
             fun show(v: View, on: Boolean) { v.visibility = if (on) View.VISIBLE else View.GONE }
-            show(battery, s.model != Model.OTHER); show(latencyCard, s.model != Model.OTHER)
-            show(noiseCard, s.model == Model.JBL); show(eqCard, s.model == Model.BUDS); show(findCard, s.model == Model.BUDS)
+            if (s.nothing != built) { Hub.main.post { if (tab == 0) show(0) }; return@bind }
+            val n = s.nothing
+            show(battery, s.model != Model.OTHER || s.left != null)
+            show(latencyCard, s.model == Model.BUDS || s.model == Model.JBL || n?.latency == true)
+            show(noiseCard, s.model == Model.JBL); show(eqCard, s.model == Model.BUDS); show(findCard, s.model == Model.BUDS || n?.ring == true)
             noise.forEach { (n, b) -> k.choose(b, s.noise == n) }
             setLatency(s.lowLatency == true)
             eq.forEach { (id, b) -> k.choose(b, s.eq == id) }
         }
+    }
+
+    /** Nothing and CMF: only the controls this model has. */
+    private fun nothingHome(p: LinearLayout, m: NothingModel) {
+        if (m.hasNoise) {
+            val modes = listOfNotNull(m.noiseOff?.let { "Off" to it }, m.noiseClear?.let { "Transparency" to it },
+                m.noiseLevels.values.firstOrNull()?.let { "Noise cancellation" to (m.noiseLevels["adaptive"] ?: it) })
+            val modeButtons = modes.map { (name, b) -> b to k.button(name) { send { set("noise", b) } } }
+            val levels = if (m.noiseLevels.size > 1) m.noiseLevels.map { (key, b) -> b to k.button(Nothing.label(key)) { send { set("noise", b) } } } else emptyList()
+            val levelRow = k.row(*levels.map { it.second }.toTypedArray())
+            p.add(k.card("Noise control", "Transparency lets outside sound in.") {
+                add(k.grid(modeButtons.map { it.second }, 3))
+                if (levels.isNotEmpty()) add(levelRow, 10)
+            })
+            bind { s ->
+                val now = s.values["noise"]
+                val anc = now != null && now in m.noiseLevels.values
+                modeButtons.forEach { (b, v) -> k.choose(v, if (b in m.noiseLevels.values) anc else now == b) }
+                levels.forEach { (b, v) -> k.choose(v, now == b) }
+                levelRow.visibility = if (anc) View.VISIBLE else View.GONE
+            }
+        }
+        if (m.eq.isNotEmpty() || m.bass > 0) p.add(k.card("Sound in the buds", "Stored in the buds, so it also applies on other devices.") {
+            if (m.eq.isNotEmpty()) {
+                val eq = m.eq.map { (key, id) -> id to k.button(Nothing.label(key)) { send { setEq(id) } } }
+                add(k.grid(eq.map { it.second }), 0)
+                bind { s -> eq.forEach { (id, b) -> k.choose(b, s.eq == id) } }
+            }
+            if (m.bass > 0) {
+                val (bass, setBass) = k.switch("Bass enhancement", null, false) { on -> send { set("bass", if (on) 1 else 0) } }
+                val lv = (1..m.bass).map { i -> i to k.button("$i") { send { set("bassLevel", i) } } }
+                val row = k.row(*lv.map { it.second }.toTypedArray())
+                add(bass, 12); add(row, 8)
+                bind { s ->
+                    setBass(s.values["bass"] == 1)
+                    row.visibility = if (s.values["bass"] == 1) View.VISIBLE else View.GONE
+                    lv.forEach { (i, b) -> k.choose(b, s.values["bassLevel"] == i) }
+                }
+            }
+        })
+        val toggles = listOfNotNull(
+            ("spatial" to ("Spatial audio" to "Sound that seems to come from around you")).takeIf { m.spatial },
+            ("dual" to ("Dual connection" to "Stay connected to two devices at once")).takeIf { m.dual },
+            ("inEar" to ("In-ear detection" to "Pause when you take a bud out")).takeIf { m.inEar },
+        )
+        if (toggles.isNotEmpty()) p.add(k.card(null) {
+            toggles.forEachIndexed { i, (key, t) ->
+                val (v, set) = k.switch(t.first, t.second, false) { on -> send { set(key, if (on) 1 else 0) } }
+                add(v, if (i == 0) 0 else 12)
+                bind { s -> set(s.values[key] == 1) }
+            }
+        })
+        if (m.slots.isNotEmpty()) p.add(k.button("Change gestures") { show(2) })
     }
 
     private fun find(target: Int) {
@@ -253,12 +311,31 @@ class MainActivity : Activity() {
 
     // Taps
 
+    private fun nothingTaps(p: LinearLayout, m: NothingModel) {
+        p.add(k.label("Saved in the buds, so they work on every device.", 14f, k.muted), 2)
+        for ((gesture, slots) in m.slots.groupBy { it.gesture }) {
+            val sides = slots.map { slot ->
+                val name = slot.side.replaceFirstChar { it.uppercase() }
+                val b = k.button("") {
+                    val now = Hub.state.values[slot.key]
+                    pick("${slot.label}, ${name.lowercase()}", slot.actions.map { it.label }, slot.actions.indexOfFirst { now in it.codes }) { i ->
+                        send { set(slot.key, slot.actions[i].codes.first()) }
+                    }
+                }
+                bind { s -> val v = s.values[slot.key]; b.text = "$name\n${slot.actions.firstOrNull { v in it.codes }?.label ?: "Unknown"}" }
+                b
+            }
+            p.add(k.card(Nothing.label(gesture)) { add(k.row(*sides.toTypedArray())) })
+        }
+    }
+
 
     private fun taps(p: LinearLayout) {
         p.add(k.label("Taps", 26f, bold = true).apply { isAccessibilityHeading = true }, 0)
         if (Hub.state.model != Model.BUDS) {
             if (Hub.state.model == Model.JBL) return jbl(p)
-            p.add(k.label("Tap settings are only available for the Redmi Buds 6 Play and JBL Tune 770NC.", 14f, k.muted), 2)
+            Hub.state.nothing?.let { if (it.slots.isNotEmpty()) return nothingTaps(p, it) }
+            p.add(k.label("Tap settings need headphones whose controls BudDeck knows: Redmi Buds 6 Play, JBL Tune 770NC, or Nothing and CMF buds.", 14f, k.muted), 2)
             return
         }
         p.add(k.label("Saved in the buds, so they work on every device.", 14f, k.muted), 2)

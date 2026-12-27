@@ -28,7 +28,7 @@ struct Panel: View {
     @ObservedObject private var eq = CustomEq.shared
     @State private var open: Section? // one long section at a time, so the panel fits the screen
     @State private var newName = ""
-    private enum Section { case taps, eq, apps, jbl, more }
+    private enum Section { case taps, eq, apps, jbl, more, budsSound }
     @State private var note = ""
     @State private var shortcuts = HotKeys.on
     @State private var confirmFind = false
@@ -41,6 +41,8 @@ struct Panel: View {
                 if buds.model == .jbl {
                     Tile(name: "Battery", battery: buds.state.left)
                     noise
+                } else if buds.state.nothing?.single == true {
+                    Tile(name: "Battery", battery: buds.state.left)
                 } else {
                     HStack(spacing: 8) {
                         Tile(name: "Left", battery: buds.state.left)
@@ -48,13 +50,21 @@ struct Panel: View {
                         Tile(name: "Right", battery: buds.state.right)
                     }
                 }
-                Switch("Low latency", Binding(get: { buds.state.lowLatency == true }, set: { buds.setLowLatency($0) }))
+                if let m = buds.state.nothing { nothingNoise(m) }
+                if buds.model != .nothing || buds.state.nothing?.latency == true {
+                    Switch("Low latency", Binding(get: { buds.state.lowLatency == true }, set: { buds.setLowLatency($0) }))
+                }
                 if buds.model == .buds { equalizer }
+                if let m = buds.state.nothing { nothingSound(m) }
             }
             customEq
             appRules
             if buds.ready, buds.model == .buds { taps; find }
             if buds.ready, buds.model == .jbl { jblSettings }
+            if buds.ready, let m = buds.state.nothing {
+                if !m.slots.isEmpty { nothingTaps(m) }
+                if m.ring { find }
+            }
             Divider()
             more
             Link("Privacy Policy", destination: URL(string: "https://www.termsfeed.com/live/03e26106-6bb7-49c7-8c26-c198f5d8fe9e")!).font(.caption)
@@ -90,7 +100,7 @@ struct Panel: View {
     private var title: String { generic ?? buds.name ?? "BudDeck" }
 
     private var status: String {
-        if generic != nil { return "Custom EQ works with these. Other controls need the Buds 6 Play or JBL Tune 770NC." }
+        if generic != nil { return "Custom EQ, EQ per app and shortcuts work with these. More controls need headphones BudDeck knows: Xiaomi, JBL, Nothing or CMF." }
         if let m = buds.state.message { return m }
         if buds.name == nil { return "Connect Bluetooth headphones to start." }
         switch buds.state.phase {
@@ -171,6 +181,68 @@ struct Panel: View {
             Text("Noise control").font(.subheadline.bold())
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 2), spacing: 6) {
                 ForEach(Noise.allCases) { n in chip(n.rawValue, buds.state.noise == n) { buds.setNoise(n) } }
+            }
+        }
+    }
+
+    private func on(_ key: String) -> Binding<Bool> {
+        Binding(get: { buds.state.values[key] == 1 }, set: { buds.set(key, $0 ? 1 : 0) })
+    }
+
+    @ViewBuilder private func nothingNoise(_ m: NothingModel) -> some View {
+        if m.hasNoise, let n = m.noise {
+            let now = buds.state.values["noise"], anc = now.map { n.levels.values.contains($0) } ?? false
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Noise control").font(.subheadline.bold())
+                HStack(spacing: 6) {
+                    if let off = n.off { chip("Off", now == off) { buds.set("noise", off) } }
+                    if let t = n.transparency { chip("Transparency", now == t) { buds.set("noise", t) } }
+                    if let a = m.ancCode { chip("Noise cancelling", anc) { buds.set("noise", a) } }
+                }
+                if anc, m.levels.count > 1 {
+                    HStack(spacing: 6) { ForEach(m.levels, id: \.key) { l in chip(Nothing.label(l.key), now == l.code) { buds.set("noise", l.code) } } }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func nothingSound(_ m: NothingModel) -> some View {
+        if m.spatial { Switch("Spatial audio", on("spatial")) }
+        if m.dual { Switch("Dual connection", on("dual")) }
+        if m.inEar { Switch("In-ear detection", on("inEar")) }
+        if !m.eq.isEmpty || m.bass > 0 {
+            VStack(alignment: .leading, spacing: 8) {
+                fold("Sound in the buds", .budsSound)
+                if open == .budsSound {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                        ForEach(m.presets, id: \.code) { p in chip(Nothing.label(p.key), buds.state.eq.map(Int.init) == p.code) { buds.setEq(UInt8(p.code)) } }
+                    }
+                    if m.bass > 0 {
+                        Switch("Bass enhancement", on("bass"))
+                        if buds.state.values["bass"] == 1 {
+                            HStack(spacing: 6) { ForEach(1...m.bass, id: \.self) { i in chip("\(i)", buds.state.values["bassLevel"] == i) { buds.set("bassLevel", i) } } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func nothingTaps(_ m: NothingModel) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            fold("Gestures", .taps)
+            if open == .taps {
+                ForEach(Array(Dictionary(grouping: m.slots, by: \.gesture).sorted { $0.value[0].type < $1.value[0].type }), id: \.key) { g, slots in
+                    Text(Nothing.label(g)).font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        ForEach(slots) { s in
+                            let now = buds.state.values[s.key]
+                            Menu("\(s.side.capitalized): \(s.actions.first { now.map($0.codes.contains) ?? false }?.label ?? "Unknown")") {
+                                ForEach(s.actions, id: \.name) { a in Button(a.label) { buds.set(s.key, a.codes[0]) } }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

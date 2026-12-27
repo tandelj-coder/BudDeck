@@ -35,7 +35,8 @@ final class Controller: NSObject, ObservableObject, IOBluetoothRFCOMMChannelDele
 
     private static let jblId: [UInt8] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]
     private static let budsId: [UInt8] = [0x00, 0x00, 0xFD, 0x2D, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0x80, 0x5F, 0x9B, 0x34, 0xFB]
-    private var usualChannel: BluetoothRFCOMMChannelID { model == .jbl ? 21 : 6 } // seen on real ones
+    private static let nothingId: [UInt8] = [0xAE, 0xAC, 0x4A, 0x03, 0xDF, 0xF5, 0x49, 0x8F, 0x84, 0x3A, 0x34, 0x48, 0x7C, 0xF1, 0x33, 0xEB]
+    private var usualChannel: BluetoothRFCOMMChannelID { model == .jbl ? 21 : model == .nothing ? 0 : 6 } // seen on real ones
 
     override init() {
         gameAuto = UserDefaults.standard.bool(forKey: "gameAuto")
@@ -56,6 +57,7 @@ final class Controller: NSObject, ObservableObject, IOBluetoothRFCOMMChannelDele
     func find(_ target: UInt8, on: Bool) { session?.find(target, on: on) }
 
     func setNoise(_ n: Noise) { session?.setNoise(n) }
+    func set(_ key: String, _ value: Int) { session?.set(key, value) }
     func setExtra(_ e: Extra, _ value: Int) { session?.setExtra(e, value) }
     func powerOff() { session?.powerOff() }
 
@@ -135,20 +137,21 @@ final class Controller: NSObject, ObservableObject, IOBluetoothRFCOMMChannelDele
         opening = true; openedAt = Date()
         state = BudsState(phase: .connecting)
         // Ask which channel the control service is on. The answer arrives in sdpQueryComplete.
-        if device.performSDPQuery(self) != kIOReturnSuccess { openChannel(self.usualChannel) }
+        if device.performSDPQuery(self) != kIOReturnSuccess { if usualChannel == 0 { lost("Could not look up the control service.") } else { openChannel(usualChannel) } }
     }
 
     @objc func sdpQueryComplete(_ device: IOBluetoothDevice!, status: IOReturn) {
         DispatchQueue.main.async {
             guard self.opening, self.channel == nil else { return }
             // The service may be listed under its short id or its full one.
-            let ids: [Any] = (self.model == .jbl ? [Self.jblId] : [[0xFD, 0x2D], Self.budsId]).map { (raw: [UInt8]) -> Any in
+            let ids: [Any] = (self.model == .jbl ? [Self.jblId] : self.model == .nothing ? [Self.nothingId] : [[0xFD, 0x2D], Self.budsId]).map { (raw: [UInt8]) -> Any in
                 raw.withUnsafeBufferPointer { IOBluetoothSDPUUID(bytes: $0.baseAddress, length: $0.count) as Any }
             }
             let records = (self.device?.services as? [IOBluetoothSDPServiceRecord]) ?? []
             var id = self.usualChannel, found: BluetoothRFCOMMChannelID = 0
             if let match = records.first(where: { r in ids.contains { r.hasService(from: [$0]) } }),
                match.getRFCOMMChannelID(&found) == kIOReturnSuccess, found != 0 { id = found }
+            if id == 0 { return self.lost("These buds did not list their control service. Turn Bluetooth off and on, then try again.") }
             self.openChannel(id)
         }
     }
@@ -168,8 +171,11 @@ final class Controller: NSObject, ObservableObject, IOBluetoothRFCOMMChannelDele
             let now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
             let onState: (BudsState) -> Void = { [weak self] s in if s.phase == .ready { self?.retryDelay = 2 }; self?.state = s }
             let onFail: (String) -> Void = { [weak self] in self?.lost($0) }
-            let s: Remote = self.model == .jbl ? JblSession(send: send, now: now, onState: onState, onFail: onFail)
-                : Session(send: send, now: now, onState: onState, onFail: onFail)
+            let s: Remote = switch self.model {
+            case .jbl: JblSession(send: send, now: now, onState: onState, onFail: onFail)
+            case .nothing: NothingSession(send: send, now: now, onState: onState, name: self.name)
+            default: Session(send: send, now: now, onState: onState, onFail: onFail)
+            }
             self.session = s
             s.start()
         }

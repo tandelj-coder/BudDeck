@@ -11,7 +11,7 @@
     <RootNamespace>BudDeck</RootNamespace>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <Company>BudDeck</Company>
     <Product>BudDeck</Product>
     <NoWarn>$(NoWarn);WFAC010</NoWarn>

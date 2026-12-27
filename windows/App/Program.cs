@@ -62,7 +62,7 @@ static class Program
     static string Tip(Controller c)
     {
         var s = c.State;
-        var parts = c.Model == Model.Jbl ? new[] { ("Battery", s.Left) } : new[] { ("L", s.Left), ("R", s.Right), ("Case", s.Case) };
+        var parts = c.Model == Model.Jbl || s.Nothing?.Single == true ? new[] { ("Battery", s.Left) } : new[] { ("L", s.Left), ("R", s.Right), ("Case", s.Case) };
         var text = string.Join("  ", parts.Where(p => p.Item2 is not null).Select(p => $"{p.Item1} {p.Item2!.Percent}%"));
         return text.Length > 0 ? $"BudDeck: {text}" : "BudDeck";
     }
@@ -86,6 +86,12 @@ static class Program
         {
             Phase = Phase.Ready, Left = new(64, false), LowLatency = false, Noise = Noise.Anc,
             Extras = new Dictionary<Extra, int> { [Extra.Voice] = 2, [Extra.Limit] = 0, [Extra.AutoOff] = 30, [Extra.Prompts] = 1 },
+        });
+        Save("windows-cmf", Model.Nothing, "Jigar's CMF Buds Neo", new()
+        {
+            Phase = Phase.Ready, Left = new(70, false), Right = new(75, false), Case = new(50, true), Firmware = "1.0.1.38", Eq = 0, LowLatency = true,
+            Noise = Noise.Anc, Nothing = BudsCore.Nothing.ById("B193"),
+            Values = new Dictionary<string, int> { ["noise"] = 4, ["eq"] = 0, ["bass"] = 1, ["bassLevel"] = 1, ["spatial"] = 1, ["dual"] = 1, ["g:2:1:2"] = 2 },
         });
         Save("windows-empty", Model.Other, null!, new());
     }

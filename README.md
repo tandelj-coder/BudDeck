@@ -17,8 +17,10 @@
 | Battery and low latency | Yes | Yes | Yes |
 | **Redmi Buds 6 Play:** built-in EQ, taps, one-bud mode, find my buds | Yes | Yes | Yes |
 | **JBL Tune 770NC:** noise cancelling, Ambient, TalkThru and headphone settings | Yes | Yes | Yes |
+| **Nothing and CMF** (22 models, incl. CMF Buds Neo): noise control and levels, buds EQ presets, bass enhancement, spatial audio, dual connection, gestures, find my buds | Yes | Yes | Yes |
 | Low latency by itself in games | Yes | Yes | Yes |
 | **Any Bluetooth headphones:** custom 10-band EQ, EQ per app | Yes | No | Yes |
+| **Any Bluetooth headphones:** battery, when they report it to the phone | No | No | Yes |
 | Answer calls by itself, say who is calling | No | No | Yes |
 
 Only the two models above have headphone controls. BudDeck never sends commands to any other model.
@@ -46,7 +48,7 @@ BudDeck is free and is not signed with a paid Apple or Microsoft certificate, so
 
 ## If it does not connect
 
-Only one app can control the headphones at a time. Force stop the Xiaomi Earbuds or JBL Headphones app, and quit BudDeck on your other devices.
+Only one app can control the headphones at a time. Force stop the Xiaomi Earbuds, JBL Headphones or Nothing X app, and quit BudDeck on your other devices.
 
 ## Mac shortcuts
 
@@ -70,4 +72,4 @@ Each app has tests that run against simulated headphones: `swift test`, `dotnet 
 
 The headphone protocols were worked out by other people. See [THIRD_PARTY.md](THIRD_PARTY.md).
 
-BudDeck is licensed under the [GNU AGPL 3.0](LICENSE). It is an independent project and is not connected to Xiaomi, JBL or Harman.
+BudDeck is licensed under the [GNU AGPL 3.0](LICENSE). It is an independent project and is not connected to Xiaomi, JBL, Harman or Nothing.

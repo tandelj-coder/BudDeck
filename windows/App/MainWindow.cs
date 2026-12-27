@@ -67,7 +67,7 @@ public class MainWindow : Window
         return p;
     }
 
-    string Status() => c.State.Message ?? (c.Name is null ? "Pair your Redmi Buds 6 Play or JBL Tune 770NC in Windows Bluetooth settings." : c.State.Phase switch
+    string Status() => c.State.Message ?? (c.Name is null ? "Pair your headphones in Windows Bluetooth settings. Full controls work with Redmi Buds 6 Play, JBL Tune 770NC, and Nothing and CMF buds." : c.State.Phase switch
     {
         Phase.Ready => "Connected" + (c.State.Firmware is { } f ? $", firmware {f}" : ""),
         Phase.Connecting => "Connecting to the controls",
@@ -77,9 +77,10 @@ public class MainWindow : Window
     void Controls(StackPanel p, BudsState s, Remote? r)
     {
         bool jbl = c.Model == Model.Jbl;
-        var tiles = jbl ? new[] { Tile("Battery", s.Left) } : new[] { Tile("Left", s.Left), Tile("Case", s.Case), Tile("Right", s.Right) };
+        var tiles = jbl || s.Nothing?.Single == true ? new[] { Tile("Battery", s.Left) } : new[] { Tile("Left", s.Left), Tile("Case", s.Case), Tile("Right", s.Right) };
         p.Children.Add(Gap(Grid(tiles, tiles.Length), 14));
 
+        if (s.Nothing is { } nm) { NothingControls(p, s, r, nm); return; }
         var latency = Card(null);
         latency.Children.Add(Switch("Low latency", s.LowLatency == true, v => r?.SetLowLatency(v)));
         Add(p, latency);
@@ -127,6 +128,76 @@ public class MainWindow : Window
             find.Children.Add(Gap(Grid(new[] { Push("Left", false, () => r?.Find(1, true)), Push("Right", false, () => r?.Find(2, true)), Push("Stop", false, () => { r?.Find(3, false); findOpen = false; Draw(); }) }, 3), 8));
         }
         Add(p, find);
+    }
+
+    /// <summary>Nothing and CMF: only the controls this model has.</summary>
+    void NothingControls(StackPanel p, BudsState s, Remote? r, NothingModel m)
+    {
+        int? Val(string k) => s.Values.TryGetValue(k, out var v) ? v : null;
+        if (m.HasNoise)
+        {
+            var noise = Card("Noise control");
+            int? now = Val("noise");
+            bool anc = now != null && m.Levels.Any(l => l.Code == now);
+            var modes = new List<FrameworkElement>();
+            if (m.NoiseOff is int off) modes.Add(Push("Off", now == off, () => r?.SetValue("noise", off)));
+            if (m.NoiseClear is int clear) modes.Add(Push("Transparency", now == clear, () => r?.SetValue("noise", clear)));
+            if (m.AncCode is int a) modes.Add(Push("Noise cancelling", anc, () => r?.SetValue("noise", a)));
+            noise.Children.Add(Grid(modes, modes.Count));
+            if (anc && m.Levels.Count > 1)
+                noise.Children.Add(Gap(Grid(m.Levels.Select(l => Push(Nothing.Label(l.Key), now == l.Code, () => r?.SetValue("noise", l.Code))), m.Levels.Count), 8));
+            Add(p, noise);
+        }
+        var toggles = Card(null);
+        if (m.Latency) toggles.Children.Add(Switch("Low latency", s.LowLatency == true, v => r?.SetLowLatency(v)));
+        if (m.Spatial) toggles.Children.Add(Switch("Spatial audio", Val("spatial") == 1, v => r?.SetValue("spatial", v ? 1 : 0)));
+        if (m.Dual) toggles.Children.Add(Switch("Dual connection", Val("dual") == 1, v => r?.SetValue("dual", v ? 1 : 0)));
+        if (m.InEar) toggles.Children.Add(Switch("In-ear detection", Val("inEar") == 1, v => r?.SetValue("inEar", v ? 1 : 0)));
+        if (toggles.Children.Count > 0) Add(p, toggles);
+        if (m.Presets.Count > 0 || m.Bass > 0)
+        {
+            var eq = Card("Sound in the buds");
+            if (m.Presets.Count > 0) eq.Children.Add(Grid(m.Presets.Select(x => Push(Nothing.Label(x.Key), s.Eq == x.Code, () => r?.SetEq(x.Code))), 3));
+            if (m.Bass > 0)
+            {
+                eq.Children.Add(Gap(Switch("Bass enhancement", Val("bass") == 1, v => r?.SetValue("bass", v ? 1 : 0)), 8));
+                if (Val("bass") == 1) eq.Children.Add(Grid(Enumerable.Range(1, m.Bass).Select(i => Push($"{i}", Val("bassLevel") == i, () => r?.SetValue("bassLevel", i))), m.Bass));
+            }
+            Add(p, eq);
+        }
+        if (m.Slots.Count > 0)
+        {
+            var taps = Card("Gestures");
+            foreach (var g in m.Slots.GroupBy(x => x.Gesture))
+            {
+                taps.Children.Add(Gap(Words(Nothing.Label(g.Key), 13, Muted), 8));
+                taps.Children.Add(Grid(g.Select(slot =>
+                {
+                    int? v = Val(slot.Key);
+                    var label = slot.Actions.FirstOrDefault(x => v != null && x.Codes.Contains(v.Value))?.Label ?? "Unknown";
+                    Button b = null!;
+                    b = Push($"{char.ToUpperInvariant(slot.Side[0])}{slot.Side[1..]}: {label}", false, () =>
+                    {
+                        var menu = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Bottom };
+                        foreach (var x in slot.Actions) { var i = new MenuItem { Header = x.Label }; i.Click += (_, _) => r?.SetValue(slot.Key, x.Codes[0]); menu.Items.Add(i); }
+                        menu.IsOpen = true;
+                    });
+                    return (FrameworkElement)b;
+                }), 2));
+            }
+            Add(p, taps);
+        }
+        if (m.Ring)
+        {
+            var find = Card("Find my buds");
+            if (!findOpen) find.Children.Add(Push("Play a sound", false, () => { findOpen = true; Draw(); }));
+            else
+            {
+                find.Children.Add(Words("Take the buds out of your ears first. The sound is loud enough to hurt.", 13, Warn));
+                find.Children.Add(Gap(Grid(new[] { Push("Left", false, () => r?.Find(1, true)), Push("Right", false, () => r?.Find(2, true)), Push("Stop", false, () => { r?.Find(3, false); findOpen = false; Draw(); }) }, 3), 8));
+            }
+            Add(p, find);
+        }
     }
 
     // Building blocks

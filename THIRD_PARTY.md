@@ -6,6 +6,7 @@ The earbuds' protocol was worked out by other people. BudDeck's own code was wri
 - **MiBudsClient** by CesurPolat, GPL-3.0: used as a reference for what the Buds 6 Play accept (EQ, low latency, gestures). https://github.com/CesurPolat/MiBudsClient
 - **JBL-Headphones-Linux** by Wayn-Git, MIT licence: the JBL Tune 770NC command notes. https://github.com/Wayn-Git/JBL-Headphones-Linux
 - **AutoEq** by Jaakko Pasanen, MIT licence: the measured EQ behind the "770NC natural" preset. https://github.com/jaakkopasanen/AutoEq
+- **BudsLink** by maniacx, GPL-3.0: the Nothing and CMF command notes and model list (`shared/nothing-models.json` is converted from its device configs). It credits ear-web by radiance-project and earctl by DaanHessen. https://github.com/maniacx/BudsLink
 - **Gadgetbridge**, AGPL-3.0: the original research on this family of buds, including the handshake cipher that the project above ported. https://gadgetbridge.org
 
 BudDeck uses the AGPL-3.0 because that is the licence of the original Gadgetbridge work.

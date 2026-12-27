@@ -2,10 +2,10 @@ import Foundation
 
 /// Which headphones these are. Only the exact models with known controls are ever sent commands.
 public enum Model {
-    case buds, jbl, other
+    case buds, jbl, nothing, other
     public static func of(_ name: String?) -> Model {
         let n = (name ?? "").lowercased().filter { $0.isLetter || $0.isNumber }
-        return n.contains("buds6play") ? .buds : n.contains("tune770nc") ? .jbl : .other
+        return n.contains("buds6play") ? .buds : n.contains("tune770nc") ? .jbl : Nothing.isNothing(name) ? .nothing : .other
     }
 }
 
@@ -39,8 +39,11 @@ public protocol Remote: AnyObject {
     func setNoise(_ n: Noise)
     func setExtra(_ e: Extra, _ value: Int)
     func powerOff()
+    /// Brand settings kept by name in `BudsState.values`, such as "bass" or a gesture key.
+    func set(_ key: String, _ value: Int)
 }
 public extension Remote {
+    func set(_ key: String, _ value: Int) {}
     func setEq(_ id: UInt8) {}
     func setGesture(_ id: UInt8, left: UInt8?, right: UInt8?) {}
     func find(_ target: UInt8, on: Bool) {}

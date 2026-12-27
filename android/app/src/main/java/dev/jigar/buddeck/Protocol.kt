@@ -52,11 +52,11 @@ enum class Phase { OFF, CONNECTING, READY }
 
 /** Which headphones these are. Only the exact models with known controls are ever sent commands. */
 enum class Model {
-    BUDS, JBL, OTHER;
+    BUDS, JBL, NOTHING, OTHER;
     companion object {
         fun of(name: String?): Model {
             val n = name.orEmpty().lowercase().filter { it.isLetterOrDigit() }
-            return if ("buds6play" in n) BUDS else if ("tune770nc" in n) JBL else OTHER
+            return if ("buds6play" in n) BUDS else if ("tune770nc" in n) JBL else if (Nothing.isNothing(name)) NOTHING else OTHER
         }
     }
 }
@@ -84,6 +84,8 @@ interface Remote {
     fun setNoise(n: Noise) {}
     fun setExtra(e: Extra, value: Int) {}
     fun powerOff() {}
+    /** Brand settings kept by name in [BudsState.values], such as "bass" or a gesture key. */
+    fun set(key: String, value: Int) {}
 }
 
 data class BudsState(
@@ -100,6 +102,9 @@ data class BudsState(
     val model: Model = Model.BUDS,
     val noise: Noise? = null,
     val extras: Map<Extra, Int> = emptyMap(),
+    /** Nothing and CMF: which model, and its settings by name. */
+    val nothing: NothingModel? = null,
+    val values: Map<String, Int> = emptyMap(),
 )
 
 object Buds {

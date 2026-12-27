@@ -1,7 +1,7 @@
 namespace BudsCore;
 
 /// <summary>Which headphones these are. Only the exact models with known controls are ever sent commands.</summary>
-public enum Model { Buds, Jbl, Other }
+public enum Model { Buds, Jbl, Nothing, Other }
 public enum Phase { Off, Connecting, Ready }
 public enum Noise { Anc, Ambient, Talk, Off }
 
@@ -34,6 +34,9 @@ public record BudsState
     /// <summary>Gesture id to (left, right) action.</summary>
     public IReadOnlyDictionary<int, (int Left, int Right)> Gestures { get; init; } = new Dictionary<int, (int, int)>();
     public IReadOnlyDictionary<Extra, int> Extras { get; init; } = new Dictionary<Extra, int>();
+    /// <summary>Nothing and CMF: which model, and its settings by name.</summary>
+    public NothingModel? Nothing { get; init; }
+    public IReadOnlyDictionary<string, int> Values { get; init; } = new Dictionary<string, int>();
 }
 
 /// <summary>What the app can ask of a connected pair. Each model answers only what it supports.</summary>
@@ -58,6 +61,8 @@ public abstract class Remote
     public virtual void SetNoise(Noise n) { }
     public virtual void SetExtra(Extra e, int value) { }
     public virtual void PowerOff() { }
+    /// <summary>Brand settings kept by name in <see cref="BudsState.Values"/>, such as "bass" or a gesture key.</summary>
+    public virtual void SetValue(string key, int value) { }
 }
 
 public static class Known
@@ -65,7 +70,7 @@ public static class Known
     public static Model ModelOf(string? name)
     {
         var n = new string((name ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
-        return n.Contains("buds6play") ? Model.Buds : n.Contains("tune770nc") ? Model.Jbl : Model.Other;
+        return n.Contains("buds6play") ? Model.Buds : n.Contains("tune770nc") ? Model.Jbl : BudsCore.Nothing.IsNothing(name) ? Model.Nothing : Model.Other;
     }
 
     /// <summary>Presets the Buds 6 Play firmware lists.</summary>
