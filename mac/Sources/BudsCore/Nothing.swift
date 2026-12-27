@@ -39,6 +39,8 @@ public enum Nothing {
         bass: 0, noise: NothingNoise(off: 5, transparency: 7, levels: ["on": 4]), latency: true, ring: true, ringLegacy: false,
         dual: false, spatial: false, inEar: false, slots: [])
 
+    /// No Nothing or CMF pair has been tried with BudDeck yet.
+    public static let untested = "Connected. Nothing and CMF support is new and untested, so tell us if a control does nothing."
     public static func isNothing(_ name: String?) -> Bool {
         let n = name ?? ""
         return n.localizedCaseInsensitiveContains("nothing") || n.localizedCaseInsensitiveContains("cmf") || models.contains { $0.matches(n) }
@@ -148,7 +150,7 @@ public final class NothingSession: Remote {
 
     private func ready(_ m: NothingModel, note: String? = nil) {
         guard model == nil else { return }
-        var s = state; s.phase = .ready; s.nothing = m; s.message = note; state = s
+        var s = state; s.phase = .ready; s.nothing = m; s.message = note ?? Nothing.untested; state = s
         polledAt = now()
         ask(Nothing.batteryGet); ask(Nothing.firmwareGet)
         let e = UInt32(Date().timeIntervalSince1970)

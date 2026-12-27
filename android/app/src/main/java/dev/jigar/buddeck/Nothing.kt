@@ -60,6 +60,9 @@ object Nothing {
             "noise":{"off":5,"transparency":7,"levels":{"on":4}},"latency":true,"ring":true,"slots":[]}"""))
     }
 
+    /** No Nothing or CMF pair has been tried with BudDeck yet. */
+    const val UNTESTED = "Connected. Nothing and CMF support is new and untested, so tell us if a control does nothing."
+
     fun isNothing(name: String?): Boolean {
         val n = name.orEmpty()
         return n.contains("nothing", true) || n.contains("cmf", true) || models.any { it.pattern.containsMatchIn(n) }
@@ -188,7 +191,7 @@ class NothingSession(
     private fun ready(m: NothingModel, note: String? = null) {
         if (model != null) return
         onLog("nothing: ${m.name} (${m.id})")
-        update(state.copy(phase = Phase.READY, nothing = m, message = note))
+        update(state.copy(phase = Phase.READY, nothing = m, message = note ?: Nothing.UNTESTED))
         polledAt = now()
         ask(Nothing.BATTERY_GET); ask(Nothing.FIRMWARE_GET)
         val s = System.currentTimeMillis() / 1000

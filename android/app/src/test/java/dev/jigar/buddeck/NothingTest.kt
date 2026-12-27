@@ -102,7 +102,7 @@ class NothingTest {
     @Test fun findsTheModelByNameWhenItDoesNotSay() {
         val s = rig(FakeNothing(id = null))
         assertEquals("B193", s.state.nothing?.id)
-        assertNull(s.state.message)
+        assertEquals(Nothing.UNTESTED, s.state.message)
     }
 
     @Test fun unknownModelStillGetsSharedControls() {

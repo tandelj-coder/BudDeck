@@ -71,6 +71,8 @@ public static class Nothing
         Id = "?", Name = "Nothing or CMF", HasCase = true, NoiseOff = 5, NoiseClear = 7, Levels = { ("on", 4) }, Latency = true, Ring = true,
     };
 
+    /// <summary>No Nothing or CMF pair has been tried with BudDeck yet.</summary>
+    public const string Untested = "Connected. Nothing and CMF support is new and untested, so tell us if a control does nothing.";
     public static bool IsNothing(string? name)
     {
         var n = name ?? "";
@@ -204,7 +206,7 @@ public class NothingSession : Remote
     void Ready(NothingModel m, string? note = null)
     {
         if (Model != null) return;
-        Set(State with { Phase = Phase.Ready, Nothing = m, Message = note });
+        Set(State with { Phase = Phase.Ready, Nothing = m, Message = note ?? Nothing.Untested });
         polledAt = now();
         Ask(Nothing.BatteryGet); Ask(Nothing.FirmwareGet);
         var e = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
